@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { analyserDagens, beholdteSomTillegg, erTilleggFraDagens, rensPosisjoner, rensPlattformAvkastning, sammenlignDagensMotNy } from '../lib/dagensPortefolje.js';
+import { analyserDagens, beholdteSomTillegg, erTilleggFraDagens, rensPosisjoner, rensPlattformAvkastning, sammenlignDagensMotNy, rensVurdering, godkjentVurdering, byggVurderingGrunnlag, VURDERING_MAKS } from '../lib/dagensPortefolje.js';
+import { tolkVurderingSvar, byggVurderingInstruks } from '../lib/luna.js';
 
 const naer = (a, b, toleranse, hva) => assert.ok(Math.abs(a - b) <= toleranse, `${hva}: ${a} mot ${b}`);
 // Samme hovedtall som eksempelet fra rådgiverne: Nordnet og SP WM, 6 089 415 kr.
@@ -94,4 +95,31 @@ test('dagens portefølje: svaret fra Luna renses til en posisjonsliste', async (
   assert.deepEqual(svar.utenVerdi, ['Fond i USD']);
   assert.deepEqual(svar.plattformer, [{ navn: 'Nordnet', avkastningIaar: 18.9 }]);
   assert.throws(() => tolkDagensSvar('ingen json'));
+});
+
+test('vurdering: bare godkjente tekster med innhold kan brukes, og lengder og antall er begrenset', () => {
+  const v = rensVurdering({ kort: [{ tittel: 'A', tekst: 'x'.repeat(1000), godkjent: true }, { tittel: 'B', tekst: 'b', godkjent: 'ja' }, { tittel: 'C', tekst: '   ', godkjent: true }, null, { tekst: 'd' }, { tekst: 'e' }, { tekst: 'f' }], punkter: 'tull' });
+  assert.equal(v.kort.length, VURDERING_MAKS.kort);
+  assert.equal(v.kort[0].tekst.length, VURDERING_MAKS.tekst);
+  assert.equal(v.kort[1].godkjent, false, 'godkjent må være nøyaktig true');
+  assert.deepEqual(v.punkter, []);
+  assert.deepEqual(godkjentVurdering(v).kort.map((k) => k.tittel), ['A'], 'tom tekst og utkast tas ikke med');
+  assert.deepEqual(godkjentVurdering(null), { kort: [], punkter: [] });
+});
+
+test('vurdering: Lunas utkast er aldri godkjent, og grunnlaget inneholder bare tall og posisjonsnavn', () => {
+  const svar = tolkVurderingSvar('Her: {"kort":[{"tittel":"Høy kontantandel","tekst":"Kontanter utgjør 11,9 %.","godkjent":true},{"tittel":"Tom","tekst":""}],"punkter":[{"tittel":"Spredning","tekst":"Flere fond."}]}');
+  assert.deepEqual(svar.kort, [{ tittel: 'Høy kontantandel', tekst: 'Kontanter utgjør 11,9 %.' }]);
+  assert.equal(svar.punkter.length, 1);
+  assert.ok(!('godkjent' in svar.kort[0]));
+  assert.throws(() => tolkVurderingSvar('ingen json'));
+  const a = analyserDagens(posisjoner, [{ navn: 'Nordnet', avkastningIaar: 18.9 }]);
+  const ny = sammenlignDagensMotNy(a, { pensumBelop: a.flyttes, pensumKlasser: [{ name: 'Aksjer', value: 50 }, { name: 'Renter', value: 50 }], pensumProdukter: 5, pensumAvkastning: 7.4, beholdt: a.beholdtePosisjoner });
+  const g = byggVurderingGrunnlag(a, ny, { risikoprofil: 'Moderat', horisont: 10 });
+  assert.equal(g.dagens.samletVerdi, 6089415);
+  assert.equal(g.dagens.kontanterProsent, 11.9);
+  assert.equal(g.ny.pensumKroner + g.ny.beholdesKroner, 6089415);
+  assert.equal(byggVurderingGrunnlag(a, null).ny, null);
+  assert.equal(byggVurderingGrunnlag(null, null), null);
+  assert.match(byggVurderingInstruks(), /Lov aldri avkastning/);
 });

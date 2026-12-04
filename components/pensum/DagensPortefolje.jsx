@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { DAGENS_TYPER, DAGENS_MAKS } from '../../lib/dagensPortefolje';
+import { DAGENS_TYPER, DAGENS_MAKS, VURDERING_MAKS } from '../../lib/dagensPortefolje';
 import { MAKS_VEDLEGG, MAKS_SAMLET_BYTES, vedleggstype, regnearkTilTekst, tabellFraUtklipp } from '../../lib/lunaVedlegg';
 import { PENSUM_COLORS, formatCurrency, formatNumber, parseBelop } from '../../lib/pensumCore';
 
@@ -16,12 +16,73 @@ const nyId = () => `pos-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
 // Fanen «Dagens portefølje»: kundens nåværende beholdning, lest inn fra vedlegg eller lagt inn
 // for hånd, med en analyse som regnes ut fra posisjonene. Hver posisjon merkes som «flyttes»
 // eller «beholdes», og det brukes til å sette beløpet hos Pensum og kundens øvrige investeringer.
-export default function DagensPortefolje({ posisjoner, setPosisjoner, plattformAvkastning, setPlattformAvkastning, analyse, sammenligning, onBrukIForslaget, bruktIForslaget }) {
+// Én liste med tekster til et lysbilde. Rådgiveren kan rette, og må godkjenne hver tekst.
+function Tekstliste({ tittel, hjelp, liste, maks, prefiks, onEndre, plassholder }) {
+  const oppdater = (id, endring) => onEndre(liste.map((x) => (x.id === id ? { ...x, ...endring } : x)));
+  return (
+    <div data-vurdering-liste={prefiks}>
+      <div className="flex items-baseline justify-between gap-3 mb-2">
+        <h5 className="text-xs font-semibold uppercase tracking-wider" style={{ color: PENSUM_COLORS.darkBlue }}>{tittel}</h5>
+        <span className="text-[11px] text-gray-400">{liste.filter((x) => x.godkjent && x.tekst.trim()).length} av {liste.length} godkjent</span>
+      </div>
+      <p className="text-[11px] text-gray-500 mb-3">{hjelp}</p>
+      <div className="space-y-3">
+        {liste.map((x) => (
+          <div key={x.id} className={"rounded-lg border p-3 " + (x.godkjent ? "border-emerald-300 bg-emerald-50/40" : "border-amber-300 bg-amber-50/40")} data-vurdering-tekst>
+            <div className="flex items-center gap-2">
+              <input type="text" value={x.tittel} maxLength={VURDERING_MAKS.tittel} onChange={(e) => oppdater(x.id, { tittel: e.target.value })} placeholder="Tittel" aria-label="Tittel"
+                className="flex-1 min-w-0 border border-gray-200 rounded-lg py-1.5 px-2.5 text-sm font-semibold bg-white" style={{ color: PENSUM_COLORS.darkBlue }} />
+              <span className={"text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full whitespace-nowrap " + (x.godkjent ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800")}>{x.godkjent ? 'Godkjent' : 'Utkast'}</span>
+            </div>
+            <textarea value={x.tekst} maxLength={VURDERING_MAKS.tekst} rows={2} onChange={(e) => oppdater(x.id, { tekst: e.target.value })} placeholder={plassholder} aria-label="Tekst"
+              className="mt-2 w-full border border-gray-200 rounded-lg py-1.5 px-2.5 text-sm bg-white text-gray-700" />
+            <div className="mt-1.5 flex items-center justify-between text-xs">
+              <label className="flex items-center gap-1.5 text-gray-700 cursor-pointer">
+                <input type="checkbox" checked={x.godkjent} disabled={!x.tekst.trim()} onChange={(e) => oppdater(x.id, { godkjent: e.target.checked })} data-vurdering-godkjenn />
+                Godkjent for investeringsforslaget
+              </label>
+              <button onClick={() => onEndre(liste.filter((y) => y.id !== x.id))} className="text-gray-400 hover:text-red-600 underline">Fjern</button>
+            </div>
+          </div>
+        ))}
+      </div>
+      {liste.length < maks && (
+        <button onClick={() => onEndre([...liste, { id: `${prefiks}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, tittel: '', tekst: '', godkjent: false }])}
+          className="mt-3 text-xs font-semibold underline" style={{ color: PENSUM_COLORS.darkBlue }}>+ Legg til egen tekst</button>
+      )}
+    </div>
+  );
+}
+
+export default function DagensPortefolje({ posisjoner, setPosisjoner, plattformAvkastning, setPlattformAvkastning, analyse, sammenligning, onBrukIForslaget, bruktIForslaget, vurdering, setVurdering, vurderingForesporsel }) {
   const filRef = useRef(null);
   const [leser, setLeser] = useState(false);
   const [feil, setFeil] = useState('');
   const [melding, setMelding] = useState('');
   const [drar, setDrar] = useState(false);
+  const [skriver, setSkriver] = useState(false);
+  const [vurderingFeil, setVurderingFeil] = useState('');
+
+  // Luna skriver utkast. Godkjente tekster beholdes; utkast som ikke er godkjent, byttes ut.
+  const skrivUtkast = async () => {
+    if (skriver) return;
+    setSkriver(true); setVurderingFeil('');
+    try {
+      const svar = await fetch('/api/luna-dagens-vurdering', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(vurderingForesporsel) });
+      const data = await svar.json();
+      if (!svar.ok) throw new Error(data.error || 'Luna kunne ikke skrive utkast.');
+      if (!(data.kort || []).length && !(data.punkter || []).length) throw new Error(data.merknad || 'Luna kom ikke med noe utkast.');
+      const flett = (gamle, nye, maks, prefiks) => {
+        const beholdt = gamle.filter((x) => x.godkjent);
+        return [...beholdt, ...nye.map((x, i) => ({ id: `${prefiks}-${Date.now()}-${i}`, tittel: x.tittel || '', tekst: x.tekst || '', godkjent: false }))].slice(0, Math.max(maks, beholdt.length));
+      };
+      setVurdering((prev) => ({ kort: flett(prev.kort, data.kort || [], VURDERING_MAKS.kort, 'kort'), punkter: flett(prev.punkter, data.punkter || [], VURDERING_MAKS.punkter, 'punkt') }));
+    } catch (err) {
+      setVurderingFeil(err?.message || 'Luna kunne ikke skrive utkast.');
+    } finally {
+      setSkriver(false);
+    }
+  };
 
   const oppdater = (id, endring) => setPosisjoner((prev) => prev.map((x) => (x.id === id ? { ...x, ...endring } : x)));
   const leggTil = () => setPosisjoner((prev) => (prev.length >= DAGENS_MAKS ? prev : [...prev, { id: nyId(), navn: '', plattform: prev[prev.length - 1]?.plattform || '', type: 'aksjefond', verdi: 0, urealisert: null, behandling: 'flyttes' }]));
@@ -276,7 +337,26 @@ export default function DagensPortefolje({ posisjoner, setPosisjoner, plattformA
               </div>
             </div>
           </div>
-          <p className="text-xs text-gray-400">Sidene «Dagens portefølje» og «Dagens mot ny portefølje» kan velges under Investeringsforslag. Vurderingsteksten («Vår vurdering») kommer i neste versjon.</p>
+          {/* Vår vurdering: tekster til forslaget. Luna kan skrive utkast, rådgiveren godkjenner. */}
+          <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-6" data-dagens-vurdering>
+            <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
+              <div>
+                <h4 className="font-semibold text-sm tracking-wide uppercase" style={{ color: PENSUM_COLORS.darkBlue }}>Vår vurdering</h4>
+                <p className="text-xs text-gray-500 mt-1 max-w-2xl">Tekster til sidene «Vår vurdering» og «Hvorfor vi anbefaler ny portefølje». Luna kan skrive utkast ut fra tallene over. Bare tekster du har godkjent, kommer med i investeringsforslaget.</p>
+              </div>
+              <button onClick={skrivUtkast} disabled={skriver} data-vurdering-utkast className="px-4 py-2 rounded-lg text-sm font-semibold text-white disabled:opacity-60" style={{ backgroundColor: PENSUM_COLORS.salmon }}>
+                {skriver ? 'Luna skriver …' : (vurdering.kort.length || vurdering.punkter.length ? 'La Luna skrive nytt utkast' : 'La Luna skrive utkast')}
+              </button>
+            </div>
+            {vurderingFeil && <p className="mb-3 text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2" data-vurdering-feil>{vurderingFeil}</p>}
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-8">
+              <Tekstliste tittel="Observasjoner om dagens portefølje" hjelp="Til siden «Vår vurdering». Opptil fire kort." liste={vurdering.kort} maks={VURDERING_MAKS.kort} prefiks="kort"
+                onEndre={(kort) => setVurdering((prev) => ({ ...prev, kort }))} plassholder="For eksempel: To enkeltaksjer utgjør en tredjedel av porteføljen." />
+              <Tekstliste tittel="Hvorfor vi anbefaler ny portefølje" hjelp="Til siden med samme navn. Opptil fem punkter." liste={vurdering.punkter} maks={VURDERING_MAKS.punkter} prefiks="punkt"
+                onEndre={(punkter) => setVurdering((prev) => ({ ...prev, punkter }))} plassholder="For eksempel: Bredere spredning, med flere fond og forvaltere." />
+            </div>
+          </div>
+          <p className="text-xs text-gray-400">Sidene om dagens portefølje velges under Investeringsforslag: «Dagens portefølje», «Vår vurdering», «Anbefalt struktur», «Dagens mot ny portefølje» og «Hvorfor vi anbefaler ny portefølje».</p>
         </>
       )}
     </div>

@@ -227,6 +227,16 @@ test('dagens portefølje i forslaget: sidene kommer bare med når posisjonene er
   // Mange plattformer og ingen gevinsttall skal ikke kaste.
   const mange = lag({ dagens: { posisjoner: ['A', 'B', 'C', 'D', 'E'].map((pl, i) => ({ navn: `Fond ${i}`, plattform: pl, type: 'aksjefond', verdi: 1000000 * (i + 1) })) } });
   assert.equal(antall(mange, ['dagens', 'dagensmotny']), antall(mange, []) + 2);
+  // Vurderingssidene: bare godkjente tekster kommer med, og uten godkjent tekst finnes ikke siden.
+  const vurdering = { kort: [{ tittel: 'Godkjent', tekst: 'Denne er lest av rådgiver.', godkjent: true }, { tittel: 'Utkast', tekst: 'Ikke lest ennå.', godkjent: false }], punkter: [{ tittel: 'Utkast', tekst: 'Ikke lest.', godkjent: false }] };
+  const medTekst = lag({ dagens: { ...dagens, vurdering } });
+  assert.deepEqual(medTekst.dagens.vurdering.kort.map((k) => k.tittel), ['Godkjent']);
+  assert.equal(medTekst.dagens.vurdering.punkter.length, 0);
+  assert.equal(antall(medTekst, ['dagensvurdering', 'dagensstruktur', 'dagenshvorfor']), antall(medTekst, []) + 2, 'ingen godkjente punkter gir ingen «hvorfor»-side');
+  assert.equal(antall(m, ['dagensvurdering', 'dagenshvorfor']), antall(m, []), 'uten tekster finnes ikke sidene');
+  const opptak = lagForslagPptx(ForslagOpptak, medTekst, { sider: ['dagensvurdering'] });
+  assert.ok(!JSON.stringify(opptak.slides).includes('Ikke lest ennå'), 'utkast står ikke på noe lysbilde');
+  assert.ok(JSON.stringify(opptak.slides).includes('Denne er lest av rådgiver'));
 });
 
 test('modellen: nedsiderisiko har samme største fall som risikosiden, og like lange serier', () => {

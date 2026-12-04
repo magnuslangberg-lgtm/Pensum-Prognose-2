@@ -9,7 +9,7 @@ import { AllokeringRow, CollapsibleSection, CurrencyInput, KategoriHeaderRow, Sa
 import { LoginModal, RegisterModal } from './pensum/AuthModals';
 import LunaAssistant from './pensum/LunaAssistant';
 import DagensPortefolje from './pensum/DagensPortefolje';
-import { analyserDagens, sammenlignDagensMotNy, beholdteSomTillegg, erTilleggFraDagens, rensPosisjoner, rensPlattformAvkastning } from '../lib/dagensPortefolje';
+import { analyserDagens, sammenlignDagensMotNy, beholdteSomTillegg, erTilleggFraDagens, rensPosisjoner, rensPlattformAvkastning, rensVurdering, godkjentVurdering } from '../lib/dagensPortefolje';
 import { byggForslagModell } from '../lib/forslagModell';
 import { FORSLAG_SIDER, standardSider, lagForslagPptx } from '../lib/forslagPptx';
 import { ForslagOpptak } from '../lib/forslagOpptak';
@@ -110,6 +110,8 @@ export default function PensumPrognoseModell() {
   const [visDagens, setVisDagens] = useState(false);
   const [dagensPosisjoner, setDagensPosisjoner] = useState([]);
   const [dagensPlattformAvk, setDagensPlattformAvk] = useState([]);
+  // Tekster til «Vår vurdering» og «Hvorfor vi anbefaler ny portefølje». Bare godkjente brukes i forslaget.
+  const [dagensVurdering, setDagensVurdering] = useState({ kort: [], punkter: [] });
   // Gruppene i porteføljebyggeren kan foldes sammen hver for seg.
   const [pbGrupper, setPbGrupper] = useState({ portefolje: true, prognose: true, historikk: true });
   const pbGruppeHode = (id, tittel, undertittel) => (
@@ -910,7 +912,7 @@ export default function PensumPrognoseModell() {
     pbMalAktiv, pbHovedmal, pbVisDelmal, pbDelmal,
     pbVisSluttSammensetning, pbSluttSammensetningAar,
     tilleggAktiv, tillegg,
-    dagensPosisjoner, dagensPlattformAvk,
+    dagensPosisjoner, dagensPlattformAvk, dagensVurdering,
     // Forutsetninger og mål — Formuesplanlegger
     laanAktiv, prognoseFinansiering, laanModus, akkumulerRenter,
     malAktiv, hovedmal, visDelmal, delmal,
@@ -997,6 +999,7 @@ export default function PensumPrognoseModell() {
     setTillegg(rensTillegg(data.tillegg));
     setDagensPosisjoner(rensPosisjoner(data.dagensPosisjoner));
     setDagensPlattformAvk(rensPlattformAvkastning(data.dagensPlattformAvk));
+    setDagensVurdering(rensVurdering(data.dagensVurdering));
     if (typeof data.pbSluttSammensetningAar === 'number') setPbSluttSammensetningAar(data.pbSluttSammensetningAar);
 
     // Forutsetninger og mål — Formuesplanlegger
@@ -1335,6 +1338,7 @@ export default function PensumPrognoseModell() {
     setTillegg([]);
     setDagensPosisjoner([]);
     setDagensPlattformAvk([]);
+    setDagensVurdering({ kort: [], punkter: [] });
     setKundeNavn('');
     setKundeSelskap('');
     setDato(new Date().toISOString().split('T')[0]);
@@ -1526,6 +1530,15 @@ export default function PensumPrognoseModell() {
     : pensumPrognose), [pensumPrognose, tilleggFrem, tilleggLinjer, visTilleggIPrognose]);
   // Analysen av dagens portefølje, og sammenligningen mot Pensum-forslaget pluss det som beholdes.
   const dagensAnalyse = useMemo(() => analyserDagens(dagensPosisjoner, dagensPlattformAvk), [dagensPosisjoner, dagensPlattformAvk]);
+  // Sidene om dagens portefølje kan bare velges når det finnes noe å vise på dem.
+  const dagensGodkjent = useMemo(() => godkjentVurdering(dagensVurdering), [dagensVurdering]);
+  const dagensSideTilgjengelig = (id) => {
+    if (!['dagens', 'dagensvurdering', 'dagensstruktur', 'dagensmotny', 'dagenshvorfor'].includes(id)) return true;
+    if (!dagensAnalyse) return false;
+    if (id === 'dagensvurdering') return dagensGodkjent.kort.length > 0;
+    if (id === 'dagenshvorfor') return dagensGodkjent.punkter.length > 0;
+    return true;
+  };
   const dagensMotNy = useMemo(() => sammenlignDagensMotNy(dagensAnalyse, {
     pensumBelop: pbEffektivtInvestertBelop, pensumKlasser: pensumAktivafordeling, pensumAvkastning: pensumForventetAvkastning,
     pensumProdukter: pensumAllokering.filter((a) => a.vekt > 0).length, beholdt: dagensAnalyse?.beholdtePosisjoner || [],
@@ -2574,7 +2587,7 @@ export default function PensumPrognoseModell() {
     historiskAarsavkastning: beregnPensumHistorikk,
     forventetAvkastning: pensumForventetAvkastning,
     ovrigeInvesteringer: tilleggLinjer,
-    dagens: dagensAnalyse ? { posisjoner: dagensPosisjoner, plattformAvkastning: dagensPlattformAvk } : null,
+    dagens: dagensAnalyse ? { posisjoner: dagensPosisjoner, plattformAvkastning: dagensPlattformAvk, vurdering: dagensVurdering } : null,
     selskap: PENSUM_SELSKAPSNOEKKELTALL
   });
   // Ting rådgiveren bør se før forslaget sendes ut. Stopper ikke eksporten, men vises
@@ -2600,7 +2613,7 @@ export default function PensumPrognoseModell() {
       return { slides: [], feil: e?.message || String(e) };
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dagensPosisjoner, dagensPlattformAvk, tilleggLinjer, activeTab, forslagSider, forslagVurdering, radgiver2, visRadgiver2, kundeNavn, kundeSelskap, bruker, radgiver, investertBelop, totalKapital, horisont, risikoprofil, investeringsFormaal, likviditetsbehov, nettoKontantstrom, pensumAllokering, pensumProdukter, produktRapportMeta, produktEksponering, produktHistorikk, beregnPensumHistorikk, pensumForventetAvkastning]);
+  }, [dagensPosisjoner, dagensPlattformAvk, dagensVurdering, tilleggLinjer, activeTab, forslagSider, forslagVurdering, radgiver2, visRadgiver2, kundeNavn, kundeSelskap, bruker, radgiver, investertBelop, totalKapital, horisont, risikoprofil, investeringsFormaal, likviditetsbehov, nettoKontantstrom, pensumAllokering, pensumProdukter, produktRapportMeta, produktEksponering, produktHistorikk, beregnPensumHistorikk, pensumForventetAvkastning]);
   const handleLastNedForslag = async () => {
     if (forslagVarsler.length && !confirm(`Før du laster ned:\n\n• ${forslagVarsler.join('\n• ')}\n\nLast ned likevel?`)) return;
     setForslagLaster(true);
@@ -3350,7 +3363,12 @@ export default function PensumPrognoseModell() {
                   <DagensPortefolje posisjoner={dagensPosisjoner} setPosisjoner={setDagensPosisjoner}
                     plattformAvkastning={dagensPlattformAvk} setPlattformAvkastning={setDagensPlattformAvk}
                     analyse={dagensAnalyse} sammenligning={dagensMotNy}
-                    onBrukIForslaget={brukDagensIForslaget} bruktIForslaget={dagensBruktIForslaget} />
+                    onBrukIForslaget={brukDagensIForslaget} bruktIForslaget={dagensBruktIForslaget}
+                    vurdering={dagensVurdering} setVurdering={setDagensVurdering}
+                    vurderingForesporsel={{
+                      posisjoner: dagensPosisjoner, plattformAvkastning: dagensPlattformAvk, risikoprofil, horisont,
+                      ny: dagensMotNy ? { pensumBelop: pbEffektivtInvestertBelop, pensumKlasser: pensumAktivafordeling, pensumAvkastning: pensumForventetAvkastning, pensumProdukter: pensumAllokering.filter((a) => a.vekt > 0).length } : null,
+                    }} />
                 ) : (
                   <div className="bg-white rounded-xl shadow-sm border border-gray-100 px-6 py-4 flex flex-wrap items-center justify-between gap-3">
                     <div>
@@ -9084,7 +9102,7 @@ export default function PensumPrognoseModell() {
                 )}
                 <div className="text-xs font-semibold uppercase tracking-wider text-gray-500 mt-4 mb-1">Sider</div>
                 <div>
-                  {FORSLAG_SIDER.filter((side) => !side.fast && !side.tillegg && (side.id !== 'totalbilde' || tilleggLinjer.length > 0) && (!['dagens', 'dagensmotny'].includes(side.id) || Boolean(dagensAnalyse))).map((side) => (
+                  {FORSLAG_SIDER.filter((side) => !side.fast && !side.tillegg && (side.id !== 'totalbilde' || tilleggLinjer.length > 0) && dagensSideTilgjengelig(side.id)).map((side) => (
                     <label key={side.id} className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer py-0.5">
                       <input type="checkbox" checked={forslagSider.includes(side.id)} onChange={(e) => setForslagSider((prev) => e.target.checked ? [...prev, side.id] : prev.filter((id) => id !== side.id))} />
                       {side.navn}
