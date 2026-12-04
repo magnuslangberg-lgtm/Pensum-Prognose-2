@@ -917,7 +917,7 @@ export default function PensumPrognoseModell() {
     visSluttSammensetning, sluttSammensetningAar,
     rebalanseringAktiv, rebalanseringer,
     // Kundens eksisterende portefølje, sammenligningsfond og sidevalg hører til kundekortet.
-    eksisterendePortefolje, valgteFond, fondVekter, forslagSider, forslagVurdering,
+    eksisterendePortefolje, valgteFond, fondVekter, forslagSider, forslagSiderVersjon: 2, forslagVurdering,
     radgiver2: visRadgiver2 ? radgiver2 : null,
     // Schema-versjon for fremtidige migreringer
     schemaVersion: 2,
@@ -936,7 +936,10 @@ export default function PensumPrognoseModell() {
     setEksisterendePortefolje(data.eksisterendePortefolje && Array.isArray(data.eksisterendePortefolje.fond) ? data.eksisterendePortefolje : TOM_EKSISTERENDE_PORTEFOLJE);
     setValgteFond(Array.isArray(data.valgteFond) ? data.valgteFond : []);
     setFondVekter(data.fondVekter && typeof data.fondVekter === 'object' ? data.fondVekter : {});
-    setForslagSider(Array.isArray(data.forslagSider) ? data.forslagSider : standardSider());
+    // Kundekort lagret før nedsiderisiko-siden fantes, får den med når historikksiden er valgt.
+    setForslagSider(Array.isArray(data.forslagSider)
+      ? (!(data.forslagSiderVersjon >= 2) && data.forslagSider.includes('historikk') && !data.forslagSider.includes('nedside') ? [...data.forslagSider, 'nedside'] : data.forslagSider)
+      : standardSider());
     setForslagVurdering(typeof data.forslagVurdering === 'string' ? data.forslagVurdering : '');
     setVisRadgiver2(!!data.radgiver2?.navn);
     setRadgiver2(data.radgiver2?.navn ? { navn: '', tittel: '', telefon: '', epost: '', ...data.radgiver2 } : { navn: '', tittel: '', telefon: '', epost: '' });

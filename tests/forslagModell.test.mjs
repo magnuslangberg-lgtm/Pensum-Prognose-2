@@ -228,3 +228,15 @@ test('dagens portefølje i forslaget: sidene kommer bare med når posisjonene er
   const mange = lag({ dagens: { posisjoner: ['A', 'B', 'C', 'D', 'E'].map((pl, i) => ({ navn: `Fond ${i}`, plattform: pl, type: 'aksjefond', verdi: 1000000 * (i + 1) })) } });
   assert.equal(antall(mange, ['dagens', 'dagensmotny']), antall(mange, []) + 2);
 });
+
+test('modellen: nedsiderisiko har samme største fall som risikosiden, og like lange serier', () => {
+  const m = lag();
+  const egen = m.nedside.serier.find((x) => x.egen);
+  assert.ok(Math.abs(egen.storsteFall - m.fall.find((f) => f.egen).verdi) < 0.05);
+  assert.ok(m.nedside.serier.length >= 2);
+  m.nedside.serier.forEach((x) => {
+    assert.equal(x.verdier.length, m.nedside.datoer.length);
+    assert.ok(x.verdier.every((v) => v <= 0));
+    assert.ok(Math.abs(Math.min(...x.verdier) - x.storsteFall) < 0.01);
+  });
+});
