@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { DAGENS_TYPER, DAGENS_MAKS, VURDERING_MAKS } from '../../lib/dagensPortefolje';
 import { MAKS_VEDLEGG, MAKS_SAMLET_BYTES, vedleggstype, regnearkTilTekst, tabellFraUtklipp } from '../../lib/lunaVedlegg';
 import { PENSUM_COLORS, formatCurrency, formatNumber, parseBelop } from '../../lib/pensumCore';
@@ -54,22 +54,28 @@ function Tekstliste({ tittel, hjelp, liste, maks, prefiks, onEndre, plassholder 
   );
 }
 
-export default function DagensPortefolje({ posisjoner, setPosisjoner, plattformAvkastning, setPlattformAvkastning, analyse, sammenligning, onBrukIForslaget, bruktIForslaget, vurdering, setVurdering, vurderingForesporsel }) {
+export default function DagensPortefolje({ posisjoner, setPosisjoner, plattformAvkastning, setPlattformAvkastning, analyse, sammenligning, onBrukIForslaget, bruktIForslaget, vurdering, setVurdering, vurderingForesporsel, kundeNokkel = 0 }) {
   const filRef = useRef(null);
   const [leser, setLeser] = useState(false);
   const [feil, setFeil] = useState('');
   const [melding, setMelding] = useState('');
   const [drar, setDrar] = useState(false);
   const [skriver, setSkriver] = useState(false);
+  // Kunden som er åpen akkurat nå. Svar fra Luna forkastes hvis rådgiveren har byttet kunde mens de var underveis.
+  const kundeRef = useRef(kundeNokkel);
+  kundeRef.current = kundeNokkel;
+  useEffect(() => { setFeil(''); setMelding(''); setVurderingFeil(''); }, [kundeNokkel]);
   const [vurderingFeil, setVurderingFeil] = useState('');
 
   // Luna skriver utkast. Godkjente tekster beholdes; utkast som ikke er godkjent, byttes ut.
   const skrivUtkast = async () => {
     if (skriver) return;
     setSkriver(true); setVurderingFeil('');
+    const kunde = kundeRef.current;
     try {
       const svar = await fetch('/api/luna-dagens-vurdering', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(vurderingForesporsel) });
       const data = await svar.json();
+      if (kundeRef.current !== kunde) return;
       if (!svar.ok) throw new Error(data.error || 'Luna kunne ikke skrive utkast.');
       if (!(data.kort || []).length && !(data.punkter || []).length) throw new Error(data.merknad || 'Luna kom ikke med noe utkast.');
       const flett = (gamle, nye, maks, prefiks) => {
@@ -78,7 +84,7 @@ export default function DagensPortefolje({ posisjoner, setPosisjoner, plattformA
       };
       setVurdering((prev) => ({ kort: flett(prev.kort, data.kort || [], VURDERING_MAKS.kort, 'kort'), punkter: flett(prev.punkter, data.punkter || [], VURDERING_MAKS.punkter, 'punkt') }));
     } catch (err) {
-      setVurderingFeil(err?.message || 'Luna kunne ikke skrive utkast.');
+      if (kundeRef.current === kunde) setVurderingFeil(err?.message || 'Luna kunne ikke skrive utkast.');
     } finally {
       setSkriver(false);
     }
@@ -96,6 +102,7 @@ export default function DagensPortefolje({ posisjoner, setPosisjoner, plattformA
     const avvist = []; let bytes = tabell ? tabell.tekst.length : 0;
     if (filer.length + (tabell ? 1 : 0) > MAKS_VEDLEGG) { setFeil(`Du kan lese inn ${MAKS_VEDLEGG} vedlegg om gangen.`); return; }
     setLeser(true);
+    const kunde = kundeRef.current;
     try {
       for (const fil of filer) {
         const type = vedleggstype(fil);
@@ -111,6 +118,7 @@ export default function DagensPortefolje({ posisjoner, setPosisjoner, plattformA
       if (!klare.images.length && !klare.dokumenter.length && !klare.tabeller.length) throw new Error(avvist.length ? `Kunne ikke lese ${avvist.join(', ')}. Luna leser bilder, PDF og Excel/CSV.` : 'Ingen vedlegg å lese.');
       const svar = await fetch('/api/analyze-kundeskjermbilde', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...klare, modus: 'dagens' }) });
       const data = await svar.json();
+      if (kundeRef.current !== kunde) return;
       if (!svar.ok) throw new Error(data.error || 'Luna kunne ikke lese vedlegget.');
       const nye = (data.posisjoner || []).map((x) => ({ ...x, id: nyId(), behandling: 'flyttes' }));
       if (nye.length) setPosisjoner((prev) => [...prev, ...nye].slice(0, DAGENS_MAKS));
@@ -121,7 +129,7 @@ export default function DagensPortefolje({ posisjoner, setPosisjoner, plattformA
       if (avvist.length) deler.push(`Kunne ikke lese ${avvist.join(', ')}.`);
       setMelding(deler.join(' '));
     } catch (err) {
-      setFeil(err?.message || 'Luna kunne ikke lese vedlegget.');
+      if (kundeRef.current === kunde) setFeil(err?.message || 'Luna kunne ikke lese vedlegget.');
     } finally {
       setLeser(false);
     }

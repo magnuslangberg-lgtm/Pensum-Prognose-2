@@ -112,6 +112,8 @@ export default function PensumPrognoseModell() {
   const [dagensPlattformAvk, setDagensPlattformAvk] = useState([]);
   // Tekster til «Vår vurdering» og «Hvorfor vi anbefaler ny portefølje». Bare godkjente brukes i forslaget.
   const [dagensVurdering, setDagensVurdering] = useState({ kort: [], punkter: [] });
+  // Øker hver gang et kundekort lastes eller nullstilles, så svar fra Luna som var på vei til forrige kunde kan forkastes.
+  const [kundeLastNr, setKundeLastNr] = useState(0);
   // Gruppene i porteføljebyggeren kan foldes sammen hver for seg.
   const [pbGrupper, setPbGrupper] = useState({ portefolje: true, prognose: true, historikk: true });
   const pbGruppeHode = (id, tittel, undertittel) => (
@@ -1000,6 +1002,7 @@ export default function PensumPrognoseModell() {
     setDagensPosisjoner(rensPosisjoner(data.dagensPosisjoner));
     setDagensPlattformAvk(rensPlattformAvkastning(data.dagensPlattformAvk));
     setDagensVurdering(rensVurdering(data.dagensVurdering));
+    setKundeLastNr((n) => n + 1);
     if (typeof data.pbSluttSammensetningAar === 'number') setPbSluttSammensetningAar(data.pbSluttSammensetningAar);
 
     // Forutsetninger og mål — Formuesplanlegger
@@ -1339,6 +1342,7 @@ export default function PensumPrognoseModell() {
     setDagensPosisjoner([]);
     setDagensPlattformAvk([]);
     setDagensVurdering({ kort: [], punkter: [] });
+    setKundeLastNr((n) => n + 1);
     setKundeNavn('');
     setKundeSelskap('');
     setDato(new Date().toISOString().split('T')[0]);
@@ -3364,7 +3368,7 @@ export default function PensumPrognoseModell() {
                     plattformAvkastning={dagensPlattformAvk} setPlattformAvkastning={setDagensPlattformAvk}
                     analyse={dagensAnalyse} sammenligning={dagensMotNy}
                     onBrukIForslaget={brukDagensIForslaget} bruktIForslaget={dagensBruktIForslaget}
-                    vurdering={dagensVurdering} setVurdering={setDagensVurdering}
+                    vurdering={dagensVurdering} setVurdering={setDagensVurdering} kundeNokkel={kundeLastNr}
                     vurderingForesporsel={{
                       posisjoner: dagensPosisjoner, plattformAvkastning: dagensPlattformAvk, risikoprofil, horisont,
                       ny: dagensMotNy ? { pensumBelop: pbEffektivtInvestertBelop, pensumKlasser: pensumAktivafordeling, pensumAvkastning: pensumForventetAvkastning, pensumProdukter: pensumAllokering.filter((a) => a.vekt > 0).length } : null,
