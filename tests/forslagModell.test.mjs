@@ -144,6 +144,12 @@ test('kostnader: suksesshonorar og transaksjonshonorar oppgis ved siden av den l
 test('prissiden: honorar og fondskostnad summerer til samlet kostnad, og gjeldende trinn er merket', () => {
   const m = lag();
   assert.ok(Math.abs(m.kostnader.honorarPst + m.kostnader.produktkostnadPst - m.kostnader.pst) < 1e-9);
+  // Fordelt etter mottaker: forvaltningshonoraret i Pensums egne fond er Pensums honorar, ikke kostnad i underliggende fond.
+  assert.ok(Math.abs(m.kostnader.tilPensumPst + m.kostnader.eksternPst - m.kostnader.pst) < 1e-9);
+  const egne = m.kostnader.linjer.filter((l) => l.egetFond);
+  assert.ok(egne.length > 0 && egne.every((l) => l.eksternPst === 0 && l.tilPensumPst === l.produktkostnadPst));
+  assert.ok(m.kostnader.tilPensumPst > m.kostnader.honorarPst);
+  m.kostnader.linjer.filter((l) => !l.egetFond).forEach((l) => assert.equal(l.tilPensumPst, l.honorarPst));
   assert.deepEqual(m.kostnader.trinnListe.filter((t) => t.gjeldende).map((t) => t.sats), [0.9]);
   assert.equal(lag({ belop: 0 }).kostnader.trinnListe.filter((t) => t.gjeldende).length, 0);
   assert.equal(lagForslagPptx(ForslagOpptak, m, { sider: ['pris'] }).slides.length, 7, 'fem faste, skilleark og prissiden');

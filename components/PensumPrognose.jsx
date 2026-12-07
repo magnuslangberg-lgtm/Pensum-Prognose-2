@@ -6905,13 +6905,13 @@ export default function PensumPrognoseModell() {
                       <h4 className="font-semibold text-sm tracking-wide uppercase" style={{ color: PENSUM_COLORS.darkBlue }}>Kostnader per år</h4>
                       <span className="text-lg font-bold tabular-nums whitespace-nowrap" style={{ color: PENSUM_COLORS.darkBlue }}>{belop > 0 ? formatCurrency(Math.round(k.kroner)) + ' · ' : ''}{p2(k.pst)} %</span>
                     </div>
-                    <p className="text-xs text-gray-500 mb-3">{belop > 0 ? `Honorartrinn ${k.trinn.navn}: ${p2(k.trinn.sats)} % på mandater og eksterne fond. Pensums egne fond har bare fondets kostnad.` : 'Legg inn beløp for å se kostnad i kroner og riktig andelsklasse.'}</p>
+                    <p className="text-xs text-gray-500 mb-3">{belop > 0 ? `Honorartrinn ${k.trinn.navn}: ${p2(k.trinn.sats)} % på mandater og eksterne fond. I Pensums egne fond er honoraret fondets forvaltningshonorar.` : 'Legg inn beløp for å se kostnad i kroner og riktig andelsklasse.'}</p>
                     <table className="w-full text-xs">
                       <thead>
                         <tr className="text-gray-400 border-b border-gray-200">
                           <th className="py-1.5 text-left font-medium">Produkt</th>
-                          <th className="py-1.5 text-right font-medium">Honorar</th>
-                          <th className="py-1.5 text-right font-medium">Fond</th>
+                          <th className="py-1.5 text-right font-medium" title="Pensums honorar, og forvaltningshonoraret i Pensums egne fond">Pensum</th>
+                          <th className="py-1.5 text-right font-medium" title="Løpende kostnad i fond andre forvalter">Andre fond</th>
                           <th className="py-1.5 text-right font-medium">Sum</th>
                           {belop > 0 && <th className="py-1.5 text-right font-medium">Kr/år</th>}
                         </tr>
@@ -6925,8 +6925,8 @@ export default function PensumPrognoseModell() {
                               {l.nesteKlasse && belop > 0 && <span className="block text-[10px] text-teal-700">{formatCurrency(Math.round(l.nesteKlasse.mangler))} til klasse {l.nesteKlasse.klasse} ({p2(l.nesteKlasse.lopendeKostnad)} %)</span>}
                               {l.suksesshonorar && <span className="block text-[10px] text-gray-400">+ suksesshonorar: {l.suksesshonorar}</span>}
                             </td>
-                            <td className="py-1.5 text-right tabular-nums text-gray-600">{l.honorarPst > 0 ? p2(l.honorarPst) + ' %' : '–'}</td>
-                            <td className="py-1.5 text-right tabular-nums text-gray-600">{l.produktkostnadPst != null ? p2(l.produktkostnadPst) + ' %' : (l.honorarPst === 0 ? '–' : 'ukjent')}</td>
+                            <td className="py-1.5 text-right tabular-nums text-gray-600">{l.tilPensumPst > 0 ? p2(l.tilPensumPst) + ' %' : '–'}</td>
+                            <td className="py-1.5 text-right tabular-nums text-gray-600">{l.eksternPst != null ? (l.eksternPst > 0 ? p2(l.eksternPst) + ' %' : '–') : (l.honorarPst === 0 ? '–' : 'ukjent')}</td>
                             <td className="py-1.5 text-right tabular-nums font-semibold" style={{ color: PENSUM_COLORS.darkBlue }}>{p2(l.totalPst)} %</td>
                             {belop > 0 && <td className="py-1.5 text-right tabular-nums text-gray-700 whitespace-nowrap">{formatNumber(Math.round(l.kroner))}</td>}
                           </tr>
@@ -6946,7 +6946,7 @@ export default function PensumPrognoseModell() {
                       </div>
                       <div>
                         <div className="font-semibold uppercase tracking-wide text-[10px] text-gray-500 mb-1">Slik leser du tallene</div>
-                        <p className="text-gray-600">«Fond» er løpende kostnad i fondet, eller vektet snitt for de underliggende fondene i et mandat. Den endres når fondssammensetningen endres. Honoraret er ekskl. mva; depot og plattform inngår.</p>
+                        <p className="text-gray-600">«Pensum» er Pensums honorar, og i Pensums egne fond fondets forvaltningshonorar. «Andre fond» er løpende kostnad i fond andre forvalter, som vektet snitt for et mandat; den endres når fondssammensetningen endres. Honoraret er ekskl. mva; depot og plattform inngår.</p>
                       </div>
                     </div>
                     <p className="text-[11px] text-gray-400 mt-3">Estimat som må bekreftes mot gjeldende prisliste. Endelig kostnadsoversikt gis før avtale inngås.{k.mangler.length > 0 ? ` Fondskostnad mangler for: ${k.mangler.join(', ')}.` : ''}</p>

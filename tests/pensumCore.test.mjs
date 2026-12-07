@@ -177,6 +177,14 @@ test('kostnader: honorartrinn, andelsklasse etter beløp og ingen dobbeltbelastn
   naer(mandat.kroner, 4_000_000 * (1.05 + 0.5) / 100, 0.01, 'mandat');
   naer(ukjent.kroner, 2_000_000 * 1.05 / 100, 0.01, 'ukjent fond: bare honorar');
   assert.deepEqual(k.mangler, ['Ukjent fond']);
+  // Hvem mottar kostnaden: eget fond går til Pensum, mandatets underliggende fond til andre forvaltere.
+  assert.equal(eget.tilPensumPst, eget.produktkostnadPst); assert.equal(eget.eksternPst, 0);
+  assert.equal(mandat.tilPensumPst, 1.05); assert.equal(mandat.eksternPst, 0.5);
+  assert.equal(ukjent.eksternPst, null);
+  // Uten tjenestekostnad, men ikke Pensums eget fond (ingen andelsklasser): kostnaden er ekstern.
+  const alt = beregnKostnader([{ id: 'alt', vekt: 100 }], [{ id: 'alt', honorar: false, lopendeKostnad: 1.0 }], 10_000_000).linjer[0];
+  assert.equal(alt.tilPensumPst, 0); assert.equal(alt.eksternPst, 1.0);
+  assert.equal(beregnKostnader([{ id: 'alt', vekt: 100 }], [{ id: 'alt', honorar: false, lopendeKostnad: 1.0, egetFond: true }], 10_000_000).linjer[0].tilPensumPst, 1.0);
   naer(k.pst, (k.kroner / 10_000_000) * 100, 1e-9, 'prosent');
 });
 
