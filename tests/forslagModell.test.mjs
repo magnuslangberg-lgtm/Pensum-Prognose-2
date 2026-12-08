@@ -144,6 +144,12 @@ test('kostnader: suksesshonorar og transaksjonshonorar oppgis ved siden av den l
 test('prissiden: honorar og fondskostnad summerer til samlet kostnad, og gjeldende trinn er merket', () => {
   const m = lag();
   assert.ok(Math.abs(m.kostnader.honorarPst + m.kostnader.produktkostnadPst - m.kostnader.pst) < 1e-9);
+  // Fordelt etter mottaker: forvaltningshonoraret i Pensums egne fond er Pensums honorar, ikke kostnad i underliggende fond.
+  assert.ok(Math.abs(m.kostnader.tilPensumPst + m.kostnader.eksternPst - m.kostnader.pst) < 1e-9);
+  const egne = m.kostnader.linjer.filter((l) => l.egetFond);
+  assert.ok(egne.length > 0 && egne.every((l) => l.eksternPst === 0 && l.tilPensumPst === l.produktkostnadPst));
+  assert.ok(m.kostnader.tilPensumPst > m.kostnader.honorarPst);
+  m.kostnader.linjer.filter((l) => !l.egetFond).forEach((l) => assert.equal(l.tilPensumPst, l.honorarPst));
   assert.deepEqual(m.kostnader.trinnListe.filter((t) => t.gjeldende).map((t) => t.sats), [0.9]);
   assert.equal(lag({ belop: 0 }).kostnader.trinnListe.filter((t) => t.gjeldende).length, 0);
   assert.equal(lagForslagPptx(ForslagOpptak, m, { sider: ['pris'] }).slides.length, 7, 'fem faste, skilleark og prissiden');
@@ -227,6 +233,16 @@ test('dagens portefølje i forslaget: sidene kommer bare med når posisjonene er
   // Mange plattformer og ingen gevinsttall skal ikke kaste.
   const mange = lag({ dagens: { posisjoner: ['A', 'B', 'C', 'D', 'E'].map((pl, i) => ({ navn: `Fond ${i}`, plattform: pl, type: 'aksjefond', verdi: 1000000 * (i + 1) })) } });
   assert.equal(antall(mange, ['dagens', 'dagensmotny']), antall(mange, []) + 2);
+  // Vurderingssidene: bare godkjente tekster kommer med, og uten godkjent tekst finnes ikke siden.
+  const vurdering = { kort: [{ tittel: 'Godkjent', tekst: 'Denne er lest av rådgiver.', godkjent: true }, { tittel: 'Utkast', tekst: 'Ikke lest ennå.', godkjent: false }], punkter: [{ tittel: 'Utkast', tekst: 'Ikke lest.', godkjent: false }] };
+  const medTekst = lag({ dagens: { ...dagens, vurdering } });
+  assert.deepEqual(medTekst.dagens.vurdering.kort.map((k) => k.tittel), ['Godkjent']);
+  assert.equal(medTekst.dagens.vurdering.punkter.length, 0);
+  assert.equal(antall(medTekst, ['dagensvurdering', 'dagensstruktur', 'dagenshvorfor']), antall(medTekst, []) + 2, 'ingen godkjente punkter gir ingen «hvorfor»-side');
+  assert.equal(antall(m, ['dagensvurdering', 'dagenshvorfor']), antall(m, []), 'uten tekster finnes ikke sidene');
+  const opptak = lagForslagPptx(ForslagOpptak, medTekst, { sider: ['dagensvurdering'] });
+  assert.ok(!JSON.stringify(opptak.slides).includes('Ikke lest ennå'), 'utkast står ikke på noe lysbilde');
+  assert.ok(JSON.stringify(opptak.slides).includes('Denne er lest av rådgiver'));
 });
 
 test('modellen: nedsiderisiko har samme største fall som risikosiden, og like lange serier', () => {
