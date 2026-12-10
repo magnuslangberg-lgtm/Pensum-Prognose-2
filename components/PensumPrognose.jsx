@@ -316,7 +316,7 @@ export default function PensumPrognoseModell() {
   // State for historikkdata og visning
   const [produktHistorikk, setProduktHistorikk] = useState(() => oppdaterHistorikkTilRapportDato(DATAFEED_PRODUKT_HISTORIKK));
   const [historikkPeriode, setHistorikkPeriode] = useState('5y'); // 1y, 3y, 5y, max
-  const [visScenarioanalyse, setVisScenarioanalyse] = useState(false);
+  const [visScenarioanalyse, setVisScenarioanalyse] = useState(true); // åpen som standard
   const [scenarioLosninger, setScenarioLosninger] = useState({ pessimistisk: null, optimistisk: null });
   const [showPessimisticLosninger, setShowPessimisticLosninger] = useState(true);
   const [valgteProdukterHistorikk, setValgteProdukterHistorikk] = useState(['global-core-active', 'global-edge', 'basis']);
