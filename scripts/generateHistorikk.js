@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 
 // --- Config ---
-const XLSX_FILENAME = 'Datafeed til rådgiververktøy 31.10-26.xlsx';
+const XLSX_FILENAME = 'Datafeed til rådgiververktøy (1).xlsx';
 const requestedFile = process.argv[2] || XLSX_FILENAME;
 const XLSX_PATH = path.isAbsolute(requestedFile)
   ? requestedFile
@@ -126,7 +126,30 @@ const EKSTERN_MAP = [
 ];
 
 const produktHistorikkBase = parseSheet(produktRows, PRODUKT_MAP);
-const eksternHistorikk = eksternRows.length > 0 ? parseSheet(eksternRows, EKSTERN_MAP) : {};
+const eksternNy = eksternRows.length > 0 ? parseSheet(eksternRows, EKSTERN_MAP) : {};
+// Arket «Fondsfokuslisten» kan være hentet for bare inneværende år. Da ligger den lange
+// historikken i «Fondsfokuslisten låst», og de to settes sammen: låst historikk først,
+// deretter nyere kurser. Kursene må stemme overens der periodene overlapper.
+const laastRows = wb.Sheets['Fondsfokuslisten låst'] ? XLSX.utils.sheet_to_json(wb.Sheets['Fondsfokuslisten låst'], { header: 1, defval: null }) : [];
+const eksternLaast = laastRows.length > 0 ? parseSheet(laastRows, EKSTERN_MAP) : {};
+const eksternHistorikk = {};
+for (const [key, ny] of Object.entries(eksternNy)) {
+  const laast = eksternLaast[key];
+  if (!laast || !laast.data.length || (ny.data.length && ny.data[0].dato <= laast.data[0].dato)) { eksternHistorikk[key] = ny; continue; }
+  const nyPerDato = new Map(ny.data.map((d) => [d.dato, d.verdi]));
+  let felles = 0; let storsteAvvik = 0;
+  for (const d of laast.data) {
+    if (!nyPerDato.has(d.dato)) continue;
+    felles += 1;
+    storsteAvvik = Math.max(storsteAvvik, Math.abs(nyPerDato.get(d.dato) / d.verdi - 1));
+  }
+  if (!felles) throw new Error(`Ekstern "${key}": ingen felles datoer mellom «Fondsfokuslisten» og «Fondsfokuslisten låst»`);
+  if (storsteAvvik > 0.005) throw new Error(`Ekstern "${key}": kursene avviker ${(storsteAvvik * 100).toFixed(2)} % mellom arkene i overlappende periode`);
+  const sisteLaast = laast.data.at(-1).dato;
+  const data = [...laast.data, ...ny.data.filter((d) => d.dato > sisteLaast)];
+  eksternHistorikk[key] = { ...ny, startDato: data[0].dato, data };
+  console.log(`  Ekstern "${key}": ${laast.data.length} låste + ${data.length - laast.data.length} nye datapunkter (${felles} felles, største avvik ${(storsteAvvik * 100).toFixed(3)} %)`);
+}
 const produktHistorikk = { ...produktHistorikkBase, ...eksternHistorikk };
 const indeksHistorikk = parseSheet(indekserRows, INDEKS_MAP);
 
